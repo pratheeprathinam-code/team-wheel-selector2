@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Meeting Host Picker</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background: #f5f7fa;
+      padding: 20px;
+      overflow-x: hidden;
+    }
+
+    canvas {
+      margin-top: 20px;
+    }
+
+    button {
+      padding: 10px 18px;
+      font-size: 14px;
+      cursor: pointer;
+      border: none;
+      border-radius: 6px;
+      background-color: #0078d4;
+      color: white;
+      margin: 6px;
+    }
+
+    button:hover {
+      background-color: #005ea6;
+    }
+
+    input {
+      padding: 8px;
+      font-size: 14px;
+    }
+
+    #result {
+      margin-top: 15px;
+      font-size: 22px;
+      font-weight: bold;
+      color: #333;
+    }
+
+    #editor {
+      margin-top: 20px;
+    }
+
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+
+    .remove-btn {
+      background-color: #d83b01;
+      margin-left: 8px;
+    }
+
+    /* Confetti canvas */
+    #confetti {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🎯 Meeting Host Picker</h1>
+
+<canvas id="wheel" width="400" height="400"></canvas>
+
+<br>
+<button onclick="spinWheel()">Spin the Wheel</button>
+
+<div id="result"></div>
+
+<hr>
+
+<div id="editor">
+  <h3>✏️ Manage Participants</h3>
+  <input id="newName" placeholder="Enter name">
+  <button onclick="addName()">Add</button>
+  <ul id="nameList"></ul>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<!-- Spin sound -->
+<audio id="spinSound" loop>
+  <source src="https://cdn.pixabay.com/audio/2022/03/15/audio_7d8c6d0cf6.mp3">
+</audio>
+
+<script>
+  // ========== Wheel Logic ==========
+  let names = [
+    "Jess", "Bea", "Sundari", "Jitin", 
+    "Unni", "Pratheep", "Regan", "Geethu"
+  ];
+
+  const wheel = document.getElementById("wheel");
+  const ctx = wheel.getContext("2d");
+  const spinSound = document.getElementById("spinSound");
+  const radius = wheel.width / 2;
+  let startAngle = 0;
+
+  function drawWheel() {
+    ctx.clearRect(0, 0, wheel.width, wheel.height);
+    const arc = (2 * Math.PI) / names.length;
+
+    names.forEach((name, i) => {
+      const angle = startAngle + i * arc;
+      ctx.beginPath();
+      ctx.fillStyle = i % 2 === 0 ? "#ffcc00" : "#ff9966";
+      ctx.moveTo(radius, radius);
+      ctx.arc(radius, radius, radius, angle, angle + arc);
+      ctx.fill();
+
+      ctx.save();
+      ctx.translate(radius, radius);
+      ctx.rotate(angle + arc / 2);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#000";
+      ctx.font = "16px Arial";
+      ctx.fillText(name, radius - 15, 5);
+      ctx.restore();
+    });
+
+    // Pointer
+    ctx.fillStyle = "#333";
+    ctx.beginPath();
+    ctx.moveTo(radius - 10, 0);
+    ctx.lineTo(radius + 10, 0);
+    ctx.lineTo(radius, 20);
+    ctx.fill();
+  }
+
+  function spinWheel() {
+    if (names.length < 2) return alert("Add at least 2 participants");
+
+    spinSound.currentTime = 0;
+    spinSound.play();
+
+    const spinAngle = Math.random() * 3000 + 2500;
+    const duration = 3000;
+    const startTime = performance.now();
+
+    function animate(time) {
+      if (time - startTime < duration) {
+        startAngle += (spinAngle / duration) * (Math.PI / 180);
+        drawWheel();
+        requestAnimationFrame(animate);
+      } else {
+        spinSound.pause();
+        pickWinner();
+        startConfetti();
+      }
+    }
+    requestAnimationFrame(animate);
+  }
+
+  function pickWinner() {
+    const deg = (startAngle * 180) / Math.PI + 90;
+    const idx = Math.floor(
+      (360 - (deg % 360)) / (360 / names.length)
+    ) % names.length;
+
+    document.getElementById("result").innerText =
+      "🎉 Selected Host: " + names[idx];
+  }
+
+  function addName() {
+    const input = document.getElementById("newName");
+    if (input.value.trim()) {
+      names.push(input.value.trim());
+      input.value = "";
+      drawWheel();
+      renderList();
+    }
+  }
+
+  function renderList() {
+    const ul = document.getElementById("nameList");
+    ul.innerHTML = "";
+    names.forEach((n, i) => {
+      const li = document.createElement("li");
+      li.textContent = n;
+      const b = document.createElement("button");
+      b.textContent = "Remove";
+      b.className = "remove-btn";
+      b.onclick = () => {
+        names.splice(i, 1);
+        drawWheel();
+        renderList();
+      };
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+  }
+
+  // ========== Confetti ==========
+  const confettiCanvas = document.getElementById("confetti");
+  const cctx = confettiCanvas.getContext("2d");
+  confettiCanvas.width = window.innerWidth;
+  confettiCanvas.height = window.innerHeight;
+
+  let confetti = [];
+
+  function startConfetti() {
+    confetti = Array.from({ length: 150 }, () => ({
+      x: Math.random() * confettiCanvas.width,
+      y: Math.random() * confettiCanvas.height - confettiCanvas.height,
+      size: Math.random() * 6 + 4,
+      speed: Math.random() * 4 + 2,
+      color: `hsl(${Math.random() * 360},100%,50%)`
+    }));
+
+    let frames = 0;
+    function fall() {
+      frames++;
+      cctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confetti.forEach(p => {
+        p.y += p.speed;
+        cctx.fillStyle = p.color;
+        cctx.fillRect(p.x, p.y, p.size, p.size);
+      });
+
+      if (frames < 120) requestAnimationFrame(fall);
+    }
+    fall();
+  }
+
+  drawWheel();
+  renderList();
+</script>
+
+</body>
+</html>
